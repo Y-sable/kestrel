@@ -6,6 +6,7 @@
 - **Priority-First Packing:** Automatically ranks `README.md`, `pyproject.toml`, and `src/`/`rtl/` files ahead of secondary files.
 - **Hard Token Budget (`--max-tokens`):** Never overflows your context window; falls back to AST-compressed Python signatures when a full file exceeds remaining budget.
 - **AST Compression (`--signatures-only`):** Strips function bodies via Python `ast` while preserving imports, type signatures, and docstrings.
+- **Optional TypeScript/TSX Compression:** With the `typescript` extra, tree-sitter strips known function and method bodies while preserving declarations and imports. Files with parse errors or no compatible parser stay unchanged.
 
 ## Install & Usage
 
@@ -16,6 +17,10 @@ pip install -e ".[dev]"
 kestrel . --max-tokens 16000 --out context.md
 
 # Compress Python files to AST signatures & docstrings
+kestrel . --signatures-only --out signatures.md
+
+# Also compress TypeScript and TSX signatures
+pip install -e ".[typescript]"
 kestrel . --signatures-only --out signatures.md
 ```
 

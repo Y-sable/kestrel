@@ -13,7 +13,8 @@ authors = [{ name = "Taki Al Zaki" }]
 keywords = ["llm", "context", "tokens", "ast", "cli", "developer-tools"]
 
 [project.optional-dependencies]
-dev = ["pytest>=8.0"]
+typescript = ["tree-sitter>=0.25,<0.27", "tree-sitter-typescript>=0.23.2,<0.24"]
+dev = ["pytest>=8.0", "tree-sitter>=0.25,<0.27", "tree-sitter-typescript>=0.23.2,<0.24"]
 
 [project.scripts]
 kestrel = "kestrel.cli:main"
