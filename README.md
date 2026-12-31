@@ -1,4 +1,4 @@
-# sable-pack
+# kestrel
 
 **1-command LLM context packer with priority ranking, token-budget enforcement, and Python AST signature compression.**
 
@@ -13,10 +13,10 @@
 pip install -e ".[dev]"
 
 # Pack repository within a 16k token budget
-sable-pack . --max-tokens 16000 --out context.md
+kestrel . --max-tokens 16000 --out context.md
 
 # Compress Python files to AST signatures & docstrings
-sable-pack . --signatures-only --out signatures.md
+kestrel . --signatures-only --out signatures.md
 ```
 
 ## License

@@ -8,7 +8,7 @@ from .packer import pack_repository
 
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
-        prog="sable-pack",
+        prog="kestrel",
         description="Pack a repository into a token-budgeted LLM context Markdown file.",
     )
     p.add_argument("path", nargs="?", default=".", help="Repository path (default: .)")

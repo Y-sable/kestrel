@@ -3,7 +3,7 @@ requires = ["setuptools>=68.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "sable-pack"
+name = "kestrel"
 version = "0.1.0"
 description = "1-command LLM context packer with priority ranking, token-budget enforcement, and Python AST signature compression."
 readme = "README.md"
@@ -16,7 +16,7 @@ keywords = ["llm", "context", "tokens", "ast", "cli", "developer-tools"]
 dev = ["pytest>=8.0"]
 
 [project.scripts]
-sable-pack = "sable_pack.cli:main"
+kestrel = "kestrel.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

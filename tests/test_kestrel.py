@@ -1,5 +1,5 @@
 from pathlib import Path
-from sable_pack.packer import compress_python_signatures, pack_repository
+from kestrel.packer import compress_python_signatures, pack_repository
 
 
 def test_compress_python_signatures_reduces_tokens():
