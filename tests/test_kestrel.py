@@ -48,3 +48,21 @@ def test_import_centrality_and_json_output(tmp_path: Path):
     assert main([str(tmp_path), "--format", "json", "--out", str(out_json)]) == 0
     payload = json.loads(out_json.read_text(encoding="utf-8"))
     assert payload["included"][0]["rel_path"] == "src/core.py"
+
+
+def test_kestrelignore_is_merged_with_gitignore(tmp_path: Path):
+    (tmp_path / ".gitignore").write_text("generated.txt\n# comment only\n", encoding="utf-8")
+    (tmp_path / ".kestrelignore").write_text("fixtures/*\n*.lock\n", encoding="utf-8")
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src" / "core.py").write_text("VALUE = 42\n", encoding="utf-8")
+    (tmp_path / "fixtures").mkdir()
+    (tmp_path / "fixtures" / "noise.json").write_text("{}\n", encoding="utf-8")
+    (tmp_path / "generated.txt").write_text("generated\n", encoding="utf-8")
+    (tmp_path / "poetry.lock").write_text("lock\n", encoding="utf-8")
+
+    res = pack_repository(tmp_path, max_tokens=4000)
+    names = [f.rel_path for f in res.included]
+    assert "src/core.py" in names
+    assert "fixtures/noise.json" not in names
+    assert "generated.txt" not in names
+    assert "poetry.lock" not in names
