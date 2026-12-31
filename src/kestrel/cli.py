@@ -15,7 +15,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument("path", nargs="?", default=".", help="Repository path (default: .)")
     p.add_argument("--max-tokens", type=int, default=32000, help="Token budget (default: 32000)")
-    p.add_argument("--signatures-only", action="store_true", help="Compress Python files to AST signatures & docstrings")
+    p.add_argument("--signatures-only", action="store_true", help="Compress Python files and TypeScript/TSX with the optional typescript extra")
     p.add_argument("--encoding", help="Optional tiktoken encoding (e.g. cl100k_base, o200k_base)")
     p.add_argument("--format", choices=["markdown", "json"], default="markdown", help="Output format")
     p.add_argument("--out", help="Output path (prints summary if omitted)")
