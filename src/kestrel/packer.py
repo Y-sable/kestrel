@@ -89,14 +89,17 @@ def compute_import_centrality(root: Path, rel_paths: list[str]) -> dict[str, int
 
 
 def _load_gitignore(root: Path) -> list[str]:
-    gi = root / ".gitignore"
-    if not gi.is_file():
-        return []
-    return [
-        line.strip()
-        for line in gi.read_text(encoding="utf-8", errors="ignore").splitlines()
-        if line.strip() and not line.strip().startswith("#")
-    ]
+    patterns: list[str] = []
+    for name in (".gitignore", ".kestrelignore"):
+        ignore_file = root / name
+        if not ignore_file.is_file():
+            continue
+        patterns.extend(
+            line.strip()
+            for line in ignore_file.read_text(encoding="utf-8", errors="ignore").splitlines()
+            if line.strip() and not line.strip().startswith("#")
+        )
+    return patterns
 
 
 def _is_ignored(rel: str, patterns: list[str]) -> bool:
