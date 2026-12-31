@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sable-pack"
+version = "0.1.0"
+description = "1-command LLM context packer with priority ranking, token-budget enforcement, and Python AST signature compression."
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.10"
+authors = [{ name = "Taki Al Zaki" }]
+keywords = ["llm", "context", "tokens", "ast", "cli", "developer-tools"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+
+[project.scripts]
+sable-pack = "sable_pack.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
