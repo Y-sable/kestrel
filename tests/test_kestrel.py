@@ -1,5 +1,7 @@
+import json
 from pathlib import Path
-from kestrel.packer import compress_python_signatures, pack_repository
+from kestrel.cli import main
+from kestrel.packer import compress_python_signatures, compute_import_centrality, pack_repository
 
 
 def test_compress_python_signatures_reduces_tokens():
@@ -29,3 +31,20 @@ def test_pack_respects_token_budget_and_prioritizes_readme(tmp_path: Path):
     assert "src/app.py" in names
     assert "extra.txt" in res.skipped
     assert res.total_tokens <= 200
+    assert "## Repository Map" in res.markdown
+
+
+def test_import_centrality_and_json_output(tmp_path: Path):
+    src = tmp_path / "src"
+    src.mkdir()
+    (src / "core.py").write_text("VALUE = 42\n", encoding="utf-8")
+    (src / "a.py").write_text("from core import VALUE\nx = VALUE\n", encoding="utf-8")
+    (src / "b.py").write_text("import core\ny = core.VALUE\n", encoding="utf-8")
+
+    centrality = compute_import_centrality(tmp_path, ["src/core.py", "src/a.py", "src/b.py"])
+    assert centrality["src/core.py"] == 2
+
+    out_json = tmp_path / "pack.json"
+    assert main([str(tmp_path), "--format", "json", "--out", str(out_json)]) == 0
+    payload = json.loads(out_json.read_text(encoding="utf-8"))
+    assert payload["included"][0]["rel_path"] == "src/core.py"

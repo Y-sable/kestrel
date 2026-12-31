@@ -34,11 +34,58 @@ class PackResult:
     markdown: str
 
 
-def estimate_tokens(text: str) -> int:
-    """Fast deterministic token estimator (~4 chars/token, clamped >= 1 for non-empty)."""
+def estimate_tokens(text: str, encoding: str | None = None) -> int:
+    """Estimate token count using tiktoken when available, else ~4 chars/token."""
     if not text:
         return 0
+    if encoding:
+        try:
+            import tiktoken  # type: ignore
+
+            enc = tiktoken.get_encoding(encoding)
+            return max(1, len(enc.encode(text)))
+        except Exception:
+            pass
     return max(1, math.ceil(len(text) / 4))
+
+
+def compute_import_centrality(root: Path, rel_paths: list[str]) -> dict[str, int]:
+    """Compute Python module in-degree (how many repo files import each module)."""
+    module_to_rel: dict[str, str] = {}
+    for rel in rel_paths:
+        if not rel.endswith(".py"):
+            continue
+        parts = Path(rel).with_suffix("").parts
+        if parts and parts[0] == "src" and len(parts) > 1:
+            parts = parts[1:]
+        if parts and parts[-1] == "__init__":
+            parts = parts[:-1]
+        if parts:
+            module_to_rel[".".join(parts)] = rel
+            module_to_rel[parts[-1]] = rel
+
+    indegree: dict[str, int] = {rel: 0 for rel in rel_paths}
+    for rel in rel_paths:
+        if not rel.endswith(".py"):
+            continue
+        try:
+            tree = ast.parse((root / rel).read_text(encoding="utf-8", errors="ignore"))
+        except SyntaxError:
+            continue
+        seen_targets: set[str] = set()
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    target = module_to_rel.get(alias.name) or module_to_rel.get(alias.name.split(".")[-1])
+                    if target and target != rel:
+                        seen_targets.add(target)
+            elif isinstance(node, ast.ImportFrom) and node.module:
+                target = module_to_rel.get(node.module) or module_to_rel.get(node.module.split(".")[-1])
+                if target and target != rel:
+                    seen_targets.add(target)
+        for target in seen_targets:
+            indegree[target] = indegree.get(target, 0) + 1
+    return indegree
 
 
 def _load_gitignore(root: Path) -> list[str]:
@@ -60,15 +107,15 @@ def _is_ignored(rel: str, patterns: list[str]) -> bool:
     return False
 
 
-def _priority_score(rel: str) -> tuple[int, str]:
+def _priority_score(rel: str, indegree: int = 0) -> tuple[int, int, str]:
     name = Path(rel).name.lower()
     if name in ("readme.md", "pyproject.toml", "package.json", "cargo.toml"):
-        return (0, rel)
+        return (0, -indegree, rel)
     if rel.startswith(("src/", "rtl/", "lib/", "app/")):
-        return (1, rel)
+        return (1, -indegree, rel)
     if rel.startswith(("tests/", "tb/")):
-        return (2, rel)
-    return (3, rel)
+        return (2, -indegree, rel)
+    return (3, -indegree, rel)
 
 
 def compress_python_signatures(text: str) -> str:
@@ -109,11 +156,12 @@ def pack_repository(
     root: Path,
     max_tokens: int = 32000,
     signatures_only: bool = False,
+    encoding: str | None = None,
 ) -> PackResult:
     root = root.resolve()
     patterns = _load_gitignore(root)
 
-    candidates: list[tuple[tuple[int, str], Path, str]] = []
+    raw_files: list[tuple[Path, str]] = []
     for p in root.rglob("*"):
         if any(part in SKIP_DIRS for part in p.parts):
             continue
@@ -122,8 +170,10 @@ def pack_repository(
         rel = p.relative_to(root).as_posix()
         if _is_ignored(rel, patterns):
             continue
-        candidates.append((_priority_score(rel), p, rel))
+        raw_files.append((p, rel))
 
+    centrality = compute_import_centrality(root, [rel for _, rel in raw_files])
+    candidates = [(_priority_score(rel, centrality.get(rel, 0)), p, rel) for p, rel in raw_files]
     candidates.sort(key=lambda x: x[0])
 
     included: list[PackedFile] = []
@@ -142,13 +192,13 @@ def pack_repository(
             content = compress_python_signatures(raw)
             compressed = content != raw
 
-        tok = estimate_tokens(content)
+        tok = estimate_tokens(content, encoding=encoding)
         if total_tokens + tok <= max_tokens:
             included.append(PackedFile(rel, tok, compressed, content))
             total_tokens += tok
         elif path.suffix == ".py" and not compressed:
             sig = compress_python_signatures(raw)
-            sig_tok = estimate_tokens(sig)
+            sig_tok = estimate_tokens(sig, encoding=encoding)
             if total_tokens + sig_tok <= max_tokens:
                 included.append(PackedFile(rel, sig_tok, True, sig))
                 total_tokens += sig_tok
@@ -162,7 +212,15 @@ def pack_repository(
         f"- **Files packed:** {len(included)} ({len(skipped)} skipped by token budget)",
         f"- **Estimated tokens:** {total_tokens:,} / {max_tokens:,}",
         "",
+        "## Repository Map",
     ]
+    for pf in included:
+        mode = "signatures" if pf.compressed else "full"
+        md_parts.append(f"- `{pf.rel_path}` ({mode}, ~{pf.tokens:,} tok)")
+    if skipped:
+        md_parts.append(f"- *Skipped ({len(skipped)}):* " + ", ".join(f"`{s}`" for s in skipped[:10]))
+    md_parts.append("")
+
     for pf in included:
         tag = " (AST signatures)" if pf.compressed else ""
         lang = Path(pf.rel_path).suffix.lstrip(".") or "text"
