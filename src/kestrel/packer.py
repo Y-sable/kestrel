@@ -152,6 +152,65 @@ def compress_python_signatures(text: str) -> str:
     return "\n".join(out) if out else text
 
 
+def compress_typescript_signatures(text: str, *, tsx: bool = False) -> str:
+    """Keep TypeScript declarations and signatures, replacing known function bodies.
+
+    The optional tree-sitter parser handles nested braces, templates, generics, and JSX.
+    Unsupported syntax or unavailable grammars leave the entire source unchanged.
+    Byte offsets, not Python character offsets, preserve non-ASCII source.
+    """
+    try:
+        from tree_sitter import Language, Parser
+        from tree_sitter_typescript import language_tsx, language_typescript
+
+        language = Language(language_tsx() if tsx else language_typescript())
+        data = text.encode("utf-8")
+        root = Parser(language).parse(data).root_node
+    except (ImportError, OSError, RuntimeError, TypeError, ValueError):
+        return text
+    if root.has_error:
+        return text
+
+    bodies: list[tuple[int, int]] = []
+    function_types = {
+        "function_declaration", "generator_function_declaration",
+        "function_expression", "generator_function", "arrow_function",
+        "method_definition",
+    }
+
+    def collect(node) -> None:
+        if node.type in function_types:
+            body = node.child_by_field_name("body")
+            if body is not None:
+                bodies.append((body.start_byte, body.end_byte))
+        elif node.type == "export_statement":
+            declared = node.child_by_field_name("declaration") or node.child_by_field_name("value")
+            if declared is not None:
+                collect(declared)
+        elif node.type in {"lexical_declaration", "variable_declaration"}:
+            for child in node.named_children:
+                if child.type == "variable_declarator":
+                    value = child.child_by_field_name("value")
+                    if value is not None and value.type in function_types:
+                        collect(value)
+        elif node.type in {"class_declaration", "abstract_class_declaration"}:
+            body = node.child_by_field_name("body")
+            if body is not None:
+                for member in body.named_children:
+                    if member.type == "method_definition":
+                        collect(member)
+
+    for node in root.named_children:
+        collect(node)
+
+    # Replace right to left so the parser's byte offsets stay valid. Keep other
+    # declarations/imports verbatim rather than guessing at their API surface.
+    for start, end in sorted(bodies, reverse=True):
+        data = data[:start] + b"{ /*...*/ }" + data[end:]
+    compressed = data.decode("utf-8")
+    return compressed if len(compressed) < len(text) else text
+
+
 def pack_repository(
     root: Path,
     max_tokens: int = 32000,
@@ -188,8 +247,11 @@ def pack_repository(
 
         compressed = False
         content = raw
-        if signatures_only and path.suffix == ".py":
-            content = compress_python_signatures(raw)
+        if signatures_only:
+            if path.suffix == ".py":
+                content = compress_python_signatures(raw)
+            elif path.suffix in {".ts", ".tsx"}:
+                content = compress_typescript_signatures(raw, tsx=path.suffix == ".tsx")
             compressed = content != raw
 
         tok = estimate_tokens(content, encoding=encoding)
